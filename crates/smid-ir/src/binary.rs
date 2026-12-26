@@ -2,12 +2,15 @@
 //!
 //! Layout:
 //! ```text
-//!  0..32    HEADER     [u8; 32]  magic + version + archive kind
+//!  0..32    HEADER     [u8; 32]  magic, versions, archive kind and payload length
+//!  13..17   KIND       u32 LE    archive kind
+//!  17..25   LENGTH     u64 LE    metadata payload length
 //!  32..N    METADATA   rkyv      SmidBinary struct (kernel table, weight table, ir offsets)
 //!  N..M     RAW DATA   [u8]      cubin blobs, serialized IR, packed weights
 //! ```
 //!
-//! Offsets in the metadata are relative to the start of the RAW DATA section, not the start of the file.
+//! Metadata offsets are relative to the raw-data section. Its first byte is at
+//! file position `HEADER_SIZE + payload length` (N in the layout above).
 
 use std::collections::HashMap;
 
@@ -116,11 +119,11 @@ pub struct SmidBinary {
     pub weight_entries: Vec<WeightEntry>,
     /// Quality fingerprint (calibration output hashes).
     pub fingerprint: Vec<u8>,
-    /// Serialized IR module (rkyv bytes, stored in raw data section).
+    /// Byte offset of the serialized IR module from the start of the raw-data section.
     pub ir_offset: u64,
     /// Byte length of the serialized IR module.
     pub ir_size: u64,
-    /// Offset of the packed weight data blob in raw data.
+    /// Byte offset of the packed weights from the start of the raw-data section.
     pub weight_data_offset: u64,
     /// Byte length of the packed weight data blob.
     pub weight_data_size: u64,
@@ -162,7 +165,7 @@ pub struct SmidBinary {
 pub struct KernelEntry {
     /// Human-readable kernel name (e.g. "smid_kernel_0").
     pub name: String,
-    /// Offset in bytes from the start of the file.
+    /// Offset in bytes from the start of the raw-data section.
     pub offset: u64,
     /// Size in bytes.
     pub size: u64,
@@ -182,7 +185,7 @@ pub struct WeightEntry {
     pub shape: Vec<u32>,
     /// Data type.
     pub dtype: DType,
-    /// Offset in bytes from the start of the file.
+    /// Offset in bytes from the start of the raw-data section.
     pub offset: u64,
     /// Size in bytes.
     pub size: u64,
@@ -744,23 +747,22 @@ mod tests {
         assert!(error.contains("IR byte range overflows"));
     }
 
-
     #[test]
-    fn metadata_offsets_are_relative_to_raw_data_section() {
+    fn offsets_are_relative_to_raw_data() {
         let mut binary = SmidBinary::new("relative-offsets");
         binary.weight_entries.push(WeightEntry {
             name: "weight".into(),
             hash: [0u8; 32],
             shape: vec![2],
             dtype: DType::Bf16,
-            offset: 0,
+            offset: 2,
             size: 4,
         });
-        let bytes = serialize_binary(&binary, &[0x80, 0x3f, 0x00, 0x40]).unwrap();
+        let raw = [0xaa, 0xbb, 0x80, 0x3f, 0x00, 0x40, 0xcc, 0xdd];
+        let bytes = serialize_binary(&binary, &raw).unwrap();
         let archive = SmidBinaryArchive::parse(&bytes).unwrap();
         let weights = archive.weight_slices_with_dtype().unwrap();
-        assert_eq!(weights[0].bytes, archive.raw_data());
-        assert_eq!(weights[0].bytes.as_ptr(), archive.raw_data().as_ptr());
-        assert!(archive.raw_data_start() > 0);
+        assert_eq!(weights.len(), 1);
+        assert_eq!(weights[0].bytes, &raw[2..6]);
     }
 }
