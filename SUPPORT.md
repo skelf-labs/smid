@@ -8,7 +8,7 @@ Check the [README](README.md), [CLAIMS.md](CLAIMS.md), and the material in `docs
 
 ## Questions and design discussion
 
-Use GitHub Discussions for questions about the research direction, bundle format, supported deployments, and how results should be interpreted. Link to the relevant crate, document, or claim where possible.
+Use [Skelf Labs Discussions](https://github.com/orgs/skelf-labs/discussions) for questions about the research direction, bundle format, supported deployments, and how results should be interpreted. Link to the relevant crate, document, or claim where possible.
 
 ## Reporting a bug
 
