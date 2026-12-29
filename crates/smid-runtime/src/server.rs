@@ -868,7 +868,11 @@ async fn blocking_response(
     };
     cleanup.disarm();
     if let Some(error) = output.error {
-        return model_input_error(format!("inference failed: {error}"));
+        return api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("inference failed: {error}"),
+            "server_error",
+        );
     }
     let tokens = output.tokens;
     let finish_reason = output.finish_reason;
@@ -1039,7 +1043,9 @@ async fn stream_response(
                     let error = json!({
                         "error": {
                             "message": format!("inference failed: {message}"),
-                            "type": "server_error"
+                            "type": "server_error",
+                            "param": serde_json::Value::Null,
+                            "code": serde_json::Value::Null
                         }
                     });
                     yield Ok::<_, std::convert::Infallible>(

@@ -94,3 +94,4 @@ Stable `error.type` values:
 | `not_found` | `404` | Unknown HTTP route. |
 | `method_not_allowed` | `405` | HTTP method is not supported on a matched route (preserves `Allow`). |
 | `server_overloaded` | `429` | Admission queue is full (`Retry-After: 1`). |
+| `server_error` | `500` | Server-side inference failure (including missing completed request output). |
