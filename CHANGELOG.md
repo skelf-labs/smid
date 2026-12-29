@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `smid-runtime` returns OpenAI-style JSON errors for every failure, and 4xx for request errors that were 500 (#55)
+
 ### Fixed
 
 - smid-runtime: include `created` on completions, stream chunks (captured once per stream), and models, plus `owned_by: "smid"` on models ([#67](https://github.com/skelf-labs/smid/issues/67)).
