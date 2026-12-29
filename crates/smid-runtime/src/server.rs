@@ -517,11 +517,30 @@ pub(crate) fn router(state: Arc<Mutex<AppState>>) -> Router {
         .route("/v1/chat/completions", post(chat_completions))
         .route("/smid/validate-fingerprint", post(validate_fingerprint))
         .fallback(not_found)
+        .layer(axum::middleware::map_response(json_method_not_allowed))
         .with_state(state)
 }
 
 async fn not_found() -> Response {
     api_error(StatusCode::NOT_FOUND, "route not found".into(), "not_found")
+}
+
+async fn json_method_not_allowed(response: Response) -> Response {
+    if response.status() != StatusCode::METHOD_NOT_ALLOWED {
+        return response;
+    }
+    let allow = response.headers().get(axum::http::header::ALLOW).cloned();
+    let mut json_response = api_error(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "method not allowed".into(),
+        "method_not_allowed",
+    );
+    if let Some(allow) = allow {
+        json_response
+            .headers_mut()
+            .insert(axum::http::header::ALLOW, allow);
+    }
+    json_response
 }
 
 fn health_payload(state: &AppState, scheduler: Option<SchedulerStats>) -> serde_json::Value {
@@ -1875,6 +1894,31 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert!(ct.starts_with("application/json"), "{ct}");
         assert_eq!(body["error"]["type"], "invalid_request_error");
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/v1/chat/completions")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let allow = response
+            .headers()
+            .get(axum::http::header::ALLOW)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let (status, ct, body) = read_json_response(response).await;
+        assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+        assert!(allow.contains("POST"), "{allow}");
+        assert!(ct.starts_with("application/json"), "{ct}");
+        assert_eq!(body["error"]["type"], "method_not_allowed");
+        assert!(body["error"].get("param").is_some());
+        assert!(body["error"].get("code").is_some());
 
         let (status, ct, body) = read_json_response(
             app.oneshot(

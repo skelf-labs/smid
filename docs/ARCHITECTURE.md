@@ -92,4 +92,5 @@ Stable `error.type` values:
 | `context_length_exceeded` | `400` | Prompt tokens plus requested completion budget exceed the model context limit. |
 | `model_not_found` | `404` | Requested `model` does not match the loaded model id. |
 | `not_found` | `404` | Unknown HTTP route. |
+| `method_not_allowed` | `405` | HTTP method is not supported on a matched route (preserves `Allow`). |
 | `server_overloaded` | `429` | Admission queue is full (`Retry-After: 1`). |
