@@ -37,7 +37,6 @@ fails the run until the mark is removed:
 |---|---|
 | [#67](https://github.com/skelf-labs/smid/issues/67) | no `created` on any object, no `owned_by` on models |
 | [#55](https://github.com/skelf-labs/smid/issues/55) | a malformed body (for example `content` as a list of parts) gets axum's plain-text 422, not an OpenAI-style 400 |
-| [#68](https://github.com/skelf-labs/smid/issues/68) | unsupported parameters (`n`, `tools`, ...) are silently ignored |
 | [#69](https://github.com/skelf-labs/smid/issues/69) | no `POST /v1/completions` |
 
 Schema errors explained by an open issue are listed in `KNOWN_GAPS`; any other

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- smid-runtime rejects OpenAI parameters it does not implement (n > 1, logprobs, tools, response_format, penalties) with a 400 instead of ignoring them (#68)
 - `smid-runtime` returns OpenAI-style JSON errors for every failure, and 4xx for request errors that were 500 (#55)
 
 ### Fixed

@@ -25,7 +25,7 @@ pub struct ModelInfo {
 }
 
 /// `POST /v1/chat/completions` request.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct ChatCompletionRequest {
     /// Model identifier requested by the client.
     pub model: String,
@@ -63,6 +63,44 @@ pub struct ChatCompletionRequest {
     /// sequence from both blocking and streaming output.
     #[serde(default)]
     pub stop: Option<StopSequences>,
+
+    // OpenAI parameters smid does not implement. They are kept as raw
+    // JSON so that any value other than the "off" form is rejected with
+    // the parameter name; see `unsupported_parameter`.
+    /// Number of choices. Only `1` is accepted.
+    #[serde(default)]
+    pub n: Option<serde_json::Value>,
+    /// Whether to return log probabilities. Only `false` is accepted.
+    #[serde(default)]
+    pub logprobs: Option<serde_json::Value>,
+    /// Number of top log probabilities. Only `0` is accepted.
+    #[serde(default)]
+    pub top_logprobs: Option<serde_json::Value>,
+    /// Tools offered to the model. Only `[]` is accepted.
+    #[serde(default)]
+    pub tools: Option<serde_json::Value>,
+    /// Tool selection. Only `"none"` is accepted.
+    #[serde(default)]
+    pub tool_choice: Option<serde_json::Value>,
+    /// Output format. Only `{"type": "text"}` is accepted.
+    #[serde(default)]
+    pub response_format: Option<serde_json::Value>,
+    /// Presence penalty. Only `0` is accepted.
+    #[serde(default)]
+    pub presence_penalty: Option<serde_json::Value>,
+    /// Frequency penalty. Only `0` is accepted.
+    #[serde(default)]
+    pub frequency_penalty: Option<serde_json::Value>,
+    /// Per-token logit bias. Only `{}` is accepted.
+    #[serde(default)]
+    pub logit_bias: Option<serde_json::Value>,
+    /// Streaming options. Accepted as an object; `usage` is always
+    /// sent on the terminal chunk, whatever `include_usage` says.
+    #[serde(default)]
+    pub stream_options: Option<serde_json::Value>,
+    /// Any other fields, such as vendor extensions. The server ignores them.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// OpenAI accepts either a single stop string or an array of strings.
@@ -127,6 +165,65 @@ impl ChatCompletionRequest {
             }
         }
         Ok(())
+    }
+
+    /// Find the first known OpenAI parameter that smid does not implement
+    /// and that is set to something other than its accepted ("off") value.
+    /// Absent and `null` parameters are accepted. Returns the parameter
+    /// name and a description of the accepted value.
+    pub fn unsupported_parameter(&self) -> Option<(&'static str, &'static str)> {
+        use serde_json::Value;
+
+        // Absent and `null` values are always accepted.
+        let ok = |value: &Option<Value>, accepted: fn(&Value) -> bool| match value {
+            Some(value) => value.is_null() || accepted(value),
+            None => true,
+        };
+        let zero = |value: &Value| value.as_f64() == Some(0.0);
+        let checks = [
+            ("n", "1", ok(&self.n, |v| v.as_f64() == Some(1.0))),
+            (
+                "logprobs",
+                "false",
+                ok(&self.logprobs, |v| v.as_bool() == Some(false)),
+            ),
+            ("top_logprobs", "0", ok(&self.top_logprobs, zero)),
+            (
+                "tools",
+                "[]",
+                ok(&self.tools, |v| v.as_array().is_some_and(Vec::is_empty)),
+            ),
+            (
+                "tool_choice",
+                "\"none\"",
+                ok(&self.tool_choice, |v| v.as_str() == Some("none")),
+            ),
+            (
+                "response_format",
+                "{\"type\": \"text\"}",
+                ok(&self.response_format, |v| {
+                    v.get("type").and_then(Value::as_str) == Some("text")
+                }),
+            ),
+            ("presence_penalty", "0", ok(&self.presence_penalty, zero)),
+            ("frequency_penalty", "0", ok(&self.frequency_penalty, zero)),
+            (
+                "logit_bias",
+                "{}",
+                ok(&self.logit_bias, |v| {
+                    v.as_object().is_some_and(serde_json::Map::is_empty)
+                }),
+            ),
+            (
+                "stream_options",
+                "an object such as {\"include_usage\": true}",
+                ok(&self.stream_options, Value::is_object),
+            ),
+        ];
+        checks
+            .into_iter()
+            .find(|(_, _, accepted)| !accepted)
+            .map(|(name, expected, _)| (name, expected))
     }
 }
 

@@ -18,6 +18,7 @@ fn request() -> ChatCompletionRequest {
         top_k: None,
         seed: None,
         stop: None,
+        ..Default::default()
     }
 }
 

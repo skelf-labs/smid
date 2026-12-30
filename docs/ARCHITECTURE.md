@@ -95,3 +95,52 @@ Stable `error.type` values:
 | `method_not_allowed` | `405` | HTTP method is not supported on a matched route (preserves `Allow`). |
 | `server_overloaded` | `429` | Admission queue is full (`Retry-After: 1`). |
 | `server_error` | `500` | Server-side inference failure (including missing completed request output). |
+
+## Runtime Chat Completion Parameters
+
+`POST /v1/chat/completions` on `smid-runtime` supports these request parameters:
+
+| Parameter | Accepted values |
+| --- | --- |
+| `model` | Required. Must match the loaded model id. |
+| `messages` | Required, at least one. Each has a `role` and a string `content`. |
+| `stream` | `true` or `false` (default `false`). |
+| `max_tokens` / `max_completion_tokens` | At least `1`. Defaults to the server's configured limit. |
+| `temperature` | `0` to `2`. `0` (the default) is greedy decoding. |
+| `top_p` | Greater than `0` and at most `1`. |
+| `top_k` | At least `1`. |
+| `stop` | One string or an array of 1 to 4 non-empty strings. |
+| `seed` | Non-negative integer. |
+| `stream_options` | An object such as `{"include_usage": true}`. |
+
+`usage` is always sent on the last chunk of a successful stream, whether
+`stream_options.include_usage` is `true`, `false` or absent. Other keys inside
+`stream_options` have no effect.
+
+### Rejected parameters
+
+`smid-runtime` does not implement the OpenAI parameters below. Omitting one,
+setting it to `null`, or sending the value that turns it off is accepted. Any
+other value is rejected with `400`, `error.type` `invalid_request_error`,
+`error.param` set to the parameter name and `error.code`
+`unsupported_parameter`. A `stream_options` value that is not an object is
+rejected the same way.
+
+| Parameter | Accepted "off" value |
+| --- | --- |
+| `n` | `1` |
+| `logprobs` | `false` |
+| `top_logprobs` | `0` |
+| `tools` | `[]` |
+| `tool_choice` | `"none"` |
+| `response_format` | `{"type": "text"}` |
+| `presence_penalty` | `0` |
+| `frequency_penalty` | `0` |
+| `logit_bias` | `{}` |
+
+### Unknown fields
+
+Any top-level field not listed above, such as a vendor extension, is ignored.
+This keeps clients that add their own fields working, and those fields do not
+change generation. The server records the ignored field names in one
+debug-level log event per request (enable it with `RUST_LOG=smid_runtime=debug`).
