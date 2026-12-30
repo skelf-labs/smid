@@ -1332,6 +1332,7 @@ mod tests {
             top_p: None,
             seed: None,
             stop: None,
+            ..Default::default()
         }
     }
 

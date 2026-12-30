@@ -674,6 +674,19 @@ async fn chat_completions(
     if let Err(message) = req.validate() {
         return api_error(StatusCode::BAD_REQUEST, message, "invalid_request_error");
     }
+    if let Some((param, accepted)) = req.unsupported_parameter() {
+        return api_error_with_details(
+            StatusCode::BAD_REQUEST,
+            format!("unsupported value for parameter '{param}'; smid accepts only {accepted}"),
+            "invalid_request_error",
+            Some(param),
+            Some("unsupported_parameter"),
+        );
+    }
+    if !req.extra.is_empty() {
+        let ignored: Vec<&str> = req.extra.keys().map(String::as_str).collect();
+        tracing::debug!("ignoring unknown request fields: {ignored:?}");
+    }
 
     let (
         sched_handle,
@@ -1386,6 +1399,7 @@ mod tests {
             top_k: None,
             seed: None,
             stop: None,
+            ..Default::default()
         };
         scheduler.lock().await.enqueue(request());
         let state = Arc::new(Mutex::new(AppState {
@@ -1472,6 +1486,7 @@ mod tests {
             top_k: None,
             seed: None,
             stop: None,
+            ..Default::default()
         }
     }
 
@@ -1972,5 +1987,145 @@ mod tests {
                 .contains("roles must alternate"),
             "{body}"
         );
+    }
+
+    /// POST a chat completion through the router with a live scheduler.
+    /// The returned guard keeps the scheduler running while the body is read.
+    async fn post_chat(extra: serde_json::Value) -> (Response, SchedulerLoopGuard) {
+        use axum::body::Body;
+        use axum::http::Request;
+        use tower::ServiceExt;
+
+        let state = test_state(ChatFormat::default(), false);
+        let guard = {
+            let state = state.lock().await;
+            start_scheduler_loop(state.scheduler.clone(), None, state.scheduler_wake.clone())
+        };
+        let mut body = json!({
+            "model": "test-model",
+            "messages": [{"role": "user", "content": "hi"}],
+            "max_tokens": 2
+        });
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let request = Request::builder()
+            .method("POST")
+            .uri("/v1/chat/completions")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = tokio::time::timeout(LIVENESS_TIMEOUT, router(state).oneshot(request))
+            .await
+            .expect("chat completion timed out")
+            .unwrap();
+        (response, guard)
+    }
+
+    async fn assert_unsupported(param: &str, value: serde_json::Value) {
+        let (status, ct, body) =
+            read_json_response(post_chat(json!({ param: value })).await.0).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{param}: {body}");
+        assert!(ct.starts_with("application/json"), "{ct}");
+        assert_eq!(body["error"]["type"], "invalid_request_error");
+        assert_eq!(body["error"]["param"], param);
+        assert_eq!(body["error"]["code"], "unsupported_parameter");
+    }
+
+    async fn assert_accepted(param: &str, value: serde_json::Value) {
+        let (status, _, body) =
+            read_json_response(post_chat(json!({ param: value })).await.0).await;
+        assert_eq!(status, StatusCode::OK, "{param}: {body}");
+    }
+
+    async fn assert_only_off_accepted(
+        param: &str,
+        unsupported: serde_json::Value,
+        off: serde_json::Value,
+    ) {
+        assert_unsupported(param, unsupported).await;
+        assert_accepted(param, off).await;
+        assert_accepted(param, serde_json::Value::Null).await;
+    }
+
+    #[tokio::test]
+    async fn unsupported_n_is_rejected_unless_off() {
+        assert_only_off_accepted("n", json!(3), json!(1)).await;
+    }
+
+    #[tokio::test]
+    async fn unsupported_logprobs_is_rejected_unless_off() {
+        assert_only_off_accepted("logprobs", json!(true), json!(false)).await;
+    }
+
+    #[tokio::test]
+    async fn unsupported_top_logprobs_is_rejected_unless_off() {
+        assert_only_off_accepted("top_logprobs", json!(5), json!(0)).await;
+    }
+
+    #[tokio::test]
+    async fn unsupported_tools_is_rejected_unless_off() {
+        assert_only_off_accepted(
+            "tools",
+            json!([{"type": "function", "function": {"name": "lookup"}}]),
+            json!([]),
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn unsupported_tool_choice_is_rejected_unless_off() {
+        assert_only_off_accepted("tool_choice", json!("required"), json!("none")).await;
+    }
+
+    #[tokio::test]
+    async fn unsupported_response_format_is_rejected_unless_off() {
+        assert_only_off_accepted(
+            "response_format",
+            json!({"type": "json_object"}),
+            json!({"type": "text"}),
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn unsupported_presence_penalty_is_rejected_unless_off() {
+        assert_only_off_accepted("presence_penalty", json!(0.5), json!(0)).await;
+    }
+
+    #[tokio::test]
+    async fn unsupported_frequency_penalty_is_rejected_unless_off() {
+        assert_only_off_accepted("frequency_penalty", json!(-0.5), json!(0.0)).await;
+    }
+
+    #[tokio::test]
+    async fn unsupported_logit_bias_is_rejected_unless_off() {
+        assert_only_off_accepted("logit_bias", json!({"50256": -100}), json!({})).await;
+    }
+
+    #[tokio::test]
+    async fn stream_options_include_usage_is_accepted() {
+        for include_usage in [true, false] {
+            let (response, _guard) = post_chat(json!({
+                "stream": true,
+                "stream_options": {"include_usage": include_usage}
+            }))
+            .await;
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = tokio::time::timeout(
+                LIVENESS_TIMEOUT,
+                axum::body::to_bytes(response.into_body(), usize::MAX),
+            )
+            .await
+            .expect("stream timed out")
+            .unwrap();
+            let text = String::from_utf8(bytes.to_vec()).unwrap();
+            assert!(text.contains("\"usage\""), "{text}");
+        }
+    }
+
+    #[tokio::test]
+    async fn unknown_fields_are_ignored() {
+        assert_accepted("vendor_extension", json!({"mode": "fast"})).await;
     }
 }
