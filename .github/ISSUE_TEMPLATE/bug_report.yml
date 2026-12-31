@@ -41,7 +41,7 @@ body:
     attributes:
       label: Environment
       description: OS, CPU, `rustc --version`, and GPU / driver / CUDA version if a GPU path is involved.
-      placeholder: "Ubuntu 24.04, x86_64, rustc 1.97.1, no GPU"
+      placeholder: "Ubuntu 24.04, x86_64, rustc 1.98.0, no GPU"
     validations:
       required: true
   - type: dropdown

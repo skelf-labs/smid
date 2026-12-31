@@ -28,7 +28,7 @@ Contributions are accepted under the project's [Apache-2.0 licence](LICENSE).
 
 You need:
 
-- [rustup](https://rustup.rs). `rust-toolchain.toml` pins Rust **1.97.1**
+- [rustup](https://rustup.rs). `rust-toolchain.toml` pins Rust **1.98.0**
   with `rustfmt` and `clippy`, and rustup installs it the first time you run
   `cargo` in the repo. CI uses the same version.
 - A C compiler for native dependencies. Nothing else for the default build.

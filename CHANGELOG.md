@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Pinned Rust toolchain moved from 1.97.1 to 1.98.0 (rust-toolchain.toml, CI, Dockerfile.build) (#73)
 - `smid-runtime` returns OpenAI-style JSON errors for every failure, and 4xx for request errors that were 500 (#55)
 
 ### Fixed

@@ -183,7 +183,7 @@ the screenshot above; the 7 ignored tests need CUDA.
 - **No crates on crates.io and no stable API.** Use a git dependency; the
   `.smid` schema may still change
   ([#11](https://github.com/skelf-labs/smid/issues/11)).
-- The workspace declares `rust-version = "1.79"`, but only the pinned 1.97.1
+- The workspace declares `rust-version = "1.79"`, but only the pinned 1.98.0
   toolchain is tested.
 
 ## Repo map
