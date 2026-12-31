@@ -156,6 +156,22 @@ pub struct SmidBinary {
     pub capabilities_json: Vec<u8>,
 }
 
+impl ArchivedSmidBinary {
+    /// Validate target identity without deserializing or copying archive metadata.
+    pub fn require_target_identity(&self) -> Result<(), ArchiveError> {
+        validate_target_identity(self.target_sku.as_str(), self.target_sm.to_native())
+    }
+}
+
+fn validate_target_identity(target_sku: &str, target_sm: u32) -> Result<(), ArchiveError> {
+    if target_sku.is_empty() || target_sm == 0 {
+        return Err(ArchiveError::Serialize(
+            "bundle is missing target_sku/target_sm identity".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// One compiled kernel in the binary.
 #[derive(Debug, Clone, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
 #[rkyv(derive(Debug))]
@@ -244,12 +260,7 @@ impl SmidBinary {
 
     /// Fail closed when a deployment artifact is missing its compile target.
     pub fn require_target_identity(&self) -> Result<(), ArchiveError> {
-        if self.target_sku.is_empty() || self.target_sm == 0 {
-            return Err(ArchiveError::Serialize(
-                "bundle is missing target_sku/target_sm identity".into(),
-            ));
-        }
-        Ok(())
+        validate_target_identity(&self.target_sku, self.target_sm)
     }
 
     /// Serialize metadata + raw data into a single `.smid` byte vector.

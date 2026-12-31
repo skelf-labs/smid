@@ -1692,24 +1692,7 @@ impl Engine {
             manifest
                 .require_adapter(ADAPTER_NATIVE_OPENAI)
                 .context("validate .smid native adapter capability")?;
-            // Synthetic unit-test archives may omit target identity; real
-            // deployment artifacts compiled by `smid compile` always set it.
-            let model_name = meta.model_name.as_str();
-            let looks_synthetic = model_name == "smid-stub"
-                || model_name.contains("test")
-                || model_name.contains("bias-")
-                || model_name.contains("e2e-")
-                || model_name.contains("mini-")
-                || model_name.contains("perf-")
-                || model_name.contains("sens-")
-                || model_name.contains("unsupported")
-                || model_name.contains("borrowed");
-            if !looks_synthetic {
-                anyhow::ensure!(
-                    !meta.target_sku.is_empty() && meta.target_sm.to_native() != 0,
-                    "bundle is missing target_sku/target_sm identity"
-                );
-            }
+            meta.require_target_identity()?;
         }
         let embedded_policy = {
             let meta = binary.metadata();
@@ -9357,6 +9340,22 @@ mod tests {
     }
 
     #[test]
+    fn from_binary_rejects_missing_target_identity_for_synthetic_model_names() {
+        use smid_ir::binary::{serialize_binary, SmidBinary, SmidBinaryArchive};
+
+        let mut binary = SmidBinary::new("Phi-3-mini-4k-instruct");
+        binary.target_sm = 89;
+
+        let bytes = serialize_binary(&binary, &[]).unwrap();
+        let archive = SmidBinaryArchive::parse(&bytes).unwrap();
+        let error = match Engine::from_binary(&archive) {
+            Ok(_) => panic!("a bundle without target_sku must fail closed"),
+            Err(error) => error.to_string(),
+        };
+        assert!(error.contains("missing target_sku/target_sm"));
+    }
+
+    #[test]
     fn bias_add_executes_from_binary_weight() {
         use smid_ir::binary::{serialize_binary, SmidBinary, SmidBinaryArchive, WeightEntry};
         let module = IrModule {
@@ -9380,6 +9379,8 @@ mod tests {
             raw.extend_from_slice(&value.to_le_bytes());
         }
         let mut binary = SmidBinary::new("bias-test");
+        binary.target_sku = "l4-24gb".into();
+        binary.target_sm = 89;
         binary.ir_offset = 0;
         binary.ir_size = ir.len() as u64;
         binary.weight_data_offset = offset;
@@ -10058,6 +10059,8 @@ mod tests {
 
         // Package into SmidBinary.
         let mut smid = SmidBinary::new("e2e-test-model");
+        smid.target_sku = "l4-24gb".into();
+        smid.target_sm = 89;
         smid.ir_offset = ir_offset;
         smid.ir_size = ir_size;
         smid.weight_data_offset = weight_offset;
@@ -10256,6 +10259,8 @@ mod tests {
         let offset = raw.len() as u64;
         raw.extend_from_slice(&[0u8; 16]);
         let mut binary = SmidBinary::new("unsupported-dtype");
+        binary.target_sku = "l4-24gb".into();
+        binary.target_sm = 89;
         binary.ir_offset = 0;
         binary.ir_size = ir.len() as u64;
         binary.weight_entries.push(WeightEntry {
@@ -10325,6 +10330,8 @@ mod tests {
         raw_data.extend_from_slice(&weight_bytes);
 
         let mut smid = SmidBinary::new("sens-test");
+        smid.target_sku = "l4-24gb".into();
+        smid.target_sm = 89;
         smid.ir_offset = 0;
         smid.ir_size = ir_bytes.len() as u64;
         smid.weight_data_offset = w_off;
@@ -10666,6 +10673,8 @@ mod tests {
         }
 
         let mut smid = SmidBinary::new("mini-transformer");
+        smid.target_sku = "l4-24gb".into();
+        smid.target_sm = 89;
         smid.ir_offset = 0;
         smid.ir_size = ir_size;
         smid.weight_data_offset = w_data_off;
@@ -10785,6 +10794,8 @@ mod tests {
         raw_data.extend_from_slice(&w_bytes);
 
         let mut smid = SmidBinary::new("perf-test");
+        smid.target_sku = "l4-24gb".into();
+        smid.target_sm = 89;
         smid.ir_offset = 0;
         smid.ir_size = ir_bytes.len() as u64;
         smid.weight_data_offset = w_off;
